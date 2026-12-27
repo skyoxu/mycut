@@ -108,20 +108,14 @@ def convert_track(job, vocal, chapters, opts, log):
     signature = key("cosyvoice3-v1", digest(vocal), lang, client.port, client.revision)
     base = job/"voicestudio"/signature[:24]
     folder = base/key(group, splitter, spans)[:24]
-    folder.mkdir(parents=True, exist_ok=True)
-    out = folder/"voice.wav"
-    report = folder/"conversion.json"
     if intact(folder):
-        log.data["studio_conversion"] = read(report)
-        log.begin(STAGE)
-        log.advance(STAGE, hit=True)
-        return out
+        return cached_track(folder,log,STAGE,"studio_conversion")
     client.ready("cosyvoice", profiles)
     turns = []
     if group:
         log.begin("区分说话人")
         diar = base/("speakers-"+key(group, splitter)[:16])
-        diar.mkdir(exist_ok=True)
+        diar.mkdir(parents=True, exist_ok=True)
         path = diar/"turns.json"
         hit = intact(diar)
         if not hit:
@@ -137,10 +131,32 @@ def convert_track(job, vocal, chapters, opts, log):
         turns = read(path)
         log.advance("区分说话人", hit=hit)
     rows = ranges(spans, turns)
+
+    def render(src, a, b, voice):
+        return render_block(client, src, a, b, voice, lang)
+
+    stats = dict(engine="cosyvoice", speakers=len(profiles), automatic=bool(group), splitter=opts.get("vs_splitter"))
+    return write_track(base, folder, vocal, rows, render, log, STAGE, "studio_conversion", stats)
+
+
+def cached_track(folder, log, stage, report_key):
+    log.data[report_key] = read(folder/"conversion.json")
+    log.begin(stage)
+    log.advance(stage, hit=True)
+    return folder/"voice.wav"
+
+
+def write_track(base, folder, vocal, rows, render, log, stage, report_key, stats):
+    """Share checkpoints and absolute sample placement between local and studio VC."""
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder/"voice.wav"
+    report = folder/"conversion.json"
+    if intact(folder):
+        return cached_track(folder, log, stage, report_key)
     started = time.monotonic()
     with sf.SoundFile(vocal) as src, tempfile.TemporaryDirectory(dir=folder) as tmp:
         parts = list(blocks(src, rows))
-        log.begin(STAGE, len(parts))
+        log.begin(stage, len(parts))
         peak = 0.
         with sf.SoundFile(Path(tmp)/"voice.wav", "w", RATE, 1, subtype="PCM_24") as track:
             for a, b, voice in parts:
@@ -149,7 +165,7 @@ def convert_track(job, vocal, chapters, opts, log):
                 sample = dest/"block.wav"
                 hit = intact(dest)
                 if not hit:
-                    y = render_block(client, src, a, b, voice, lang)
+                    y = render(src, a, b, voice)
                     sf.write(Path(tmp)/"block.wav", y, RATE, subtype="PCM_24")
                     os.replace(Path(tmp)/"block.wav", sample)
                     seal(dest, [sample])
@@ -159,13 +175,12 @@ def convert_track(job, vocal, chapters, opts, log):
                     track.write(np.zeros(min(RATE*10, a*48-track.tell()), dtype="float32"))
                 track.write(y)
                 peak = max(peak, float(np.max(abs(y))))
-                log.advance(STAGE, hit=hit)
+                log.advance(stage, hit=hit)
         require(peak > .002, "保留区间未检测到换声人声")
         os.replace(Path(tmp)/"voice.wav", out)
-    stats = dict(engine="cosyvoice", keep_delivery=True, sample_rate=RATE, blocks=len(parts),
-                 speakers=len(profiles), automatic=bool(group), splitter=opts.get("vs_splitter"), spans=rows,
+    stats.update(keep_delivery=True, sample_rate=RATE, blocks=len(parts), spans=rows,
                  elapsed_s=round(time.monotonic()-started, 3))
     atomic(report, stats)
     seal(folder, [out, report])
-    log.data["studio_conversion"] = stats
+    log.data[report_key] = stats
     return out

@@ -121,7 +121,7 @@ def assemble(tmp, out, info, edit, paths, dims, log):
                 pos += count
                 mapping.append(dict(chapter=i,source=[a,b],output=[ms(frames+offset),ms(frames+pos)],
                                     speed=round((b-a)*FPS/1000/count,3)))
-                if edit.get("voice_engine") in ("openvoice","voicestudio_vc"):
+                if log.data.get("voice_engine",edit.get("voice_engine")) in ("openvoice","cosy08","voicestudio_vc"):
                     mapping[-1]["audio_source"]=s.get("audio_span",s["span"])
             require(pos==n, "时间轴长度错误")
             rows.extend([[start+a,min(start+b,end),text] for a,b,text in cues])
@@ -168,7 +168,12 @@ def assemble(tmp, out, info, edit, paths, dims, log):
                                 else "VoiceStudio · OmniVoice GGUF")
         if edit["voice_engine"]=="voicestudio_vc":
             report["voice_conversion"]=log.data["studio_conversion"]
-    if edit.get("voice_engine")=="openvoice":
+    resolved=log.data.get("voice_engine",edit.get("voice_engine"))
+    if resolved=="cosy08":
+        report["voice_engine"]="CosyVoice 3 ONNX INT8 · 08"
+        report["vc_style"]="07"
+        report["voice_conversion"]=log.data["cosy08"]
+    if resolved=="openvoice":
         report["voice_engine"]="OpenVoice V2"
         if log.data.get("vc_style"):
             report["vc_style"]=log.data["vc_style"]

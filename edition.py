@@ -139,6 +139,26 @@ def compile_edit(edit, info):
     require(engine in (studio.TTS, studio.VC) or not any(k in edit for k in ("vs_profile", "vs_speakers", "vs_splitter")),
             "指定 VoiceStudio 音色时需明确选择 voicestudio 或 voicestudio_vc")
     source_lang=info.get("language") or edit.get("source_language")
+    # Resolve before selecting TTS. Saved jobs without this default keep their old path.
+    if "vc_mode" in edit:
+        require(edit["vc_mode"] in ("quality","fast") and engine=="auto" and
+                lang=="zh" and edit.get("voice_gender","female")=="female",
+                "vc_mode 仅支持中文女声 auto 的 quality 或 fast")
+        require(not any(k in edit for k in ("instruct","seed","voice_preset")),
+                "直接换声不使用文字配音的语气、种子或预设")
+        engine="cosy08" if edit["vc_mode"]=="quality" else "openvoice"
+        if engine=="openvoice":
+            require(edit.get("vc_style","07")=="07" and edit.get("vc_adaptive",True) is True,
+                    "快速模式使用自适应 07")
+            opts["vc_mode"]="fast"
+    elif (engine=="auto" and info.get("zh_female_vc")=="cosy08" and lang=="zh"
+          and source_lang in (None,"","zh") and edit.get("voice_gender")=="female"
+          and "speaker" not in edit and not any(s.get("lines") for c in edit["chapters"] for s in c["segments"])):
+        engine="cosy08"
+    if engine=="cosy08":
+        require(lang=="zh" and edit.get("voice_gender","female")=="female"
+                and not any(k in edit for k in ("instruct","seed","voice_preset","vc_style","vc_adaptive")),
+                "08 仅支持中文女声原声换声，使用固定的 07 参考音色")
     if (engine=="auto" and edit.get("voice_gender")!="female"
             and not any(k in edit for k in ("speaker","voice_preset","instruct","seed"))):
         if (source_lang,lang)==("en","zh"):
@@ -204,7 +224,7 @@ def compile_edit(edit, info):
     elif lang != "original":
         require(type(opts["speaker"]) is int and 0 <= opts["speaker"] <= 102, "检查音色编号")
     plan = dict(sha256=info["sha256"], removed=edit["removed"], chapters=[])
-    vc=engine in ("openvoice",studio.VC)
+    vc=engine in ("openvoice","cosy08",studio.VC)
     female_zh=lang=="zh" and edit.get("voice_gender")=="female" and "speaker" not in edit
     if "vc_style" in edit:
         from conversion import VOICE_STYLES
@@ -217,8 +237,8 @@ def compile_edit(edit, info):
                 (not source_lang or source_lang==lang),
                 "直接换声只用于 0.5 同语种任务")
         require("speed" not in edit and "speaker" not in edit, "VC 使用原语速与参考音色，不设 TTS 参数")
-        if engine=="openvoice":
-            opts.update(voice_engine="openvoice",speaker=None)
+        if engine in ("openvoice","cosy08"):
+            opts.update(voice_engine=engine,speaker=None)
         last=0
     chapters = []
     require(edit["title"].strip(), "请填写影片标题")
@@ -284,7 +304,7 @@ def compile_edit(edit, info):
             engine="kokoro"
             opts.update(speaker=female07.SPEAKER,female_profile=female07.VERSION)
         require(engine in ("auto","kokoro","vits","qwen_cpu","qwen_cloud",moss_tts.ENGINE,studio.TTS),
-                "voice_engine 可选 auto、kokoro、vits、qwen_cpu、qwen_cloud、moss、openvoice、voicestudio 或 voicestudio_vc")
+                "voice_engine 可选 auto、kokoro、vits、qwen_cpu、qwen_cloud、moss、openvoice、cosy08、voicestudio 或 voicestudio_vc")
         compatible=lang=="zh" and all(not re.search("[a-zA-Z]",v) for c in chapters
                    for s in c["segments"] for _,v in s["lines"])
         if engine=="auto":

@@ -1,8 +1,24 @@
 # MyCut 0.5 · Windows 本地剪辑与配音
 
+### 中文女声换声
+
+新任务只说“换成中文女声”就默认使用 **08 高质量模式**。本机 CPU 运行 CosyVoice 3 ONNX，Flow 使用 INT8 量化和 4 步推理，沿用 07 参考音色。说“中文女声快速模式”或“自适应 07”可使用原来的 OpenVoice V2。两种模式都先分离旁白，保留原说话节奏，按原声时间轴使用校订过的 `vc.srt` 或 `source.srt`。
+
+| 同语种换声 | edit.json 设置 |
+| --- | --- |
+| 默认 08 | `"source_language":"zh","language":"zh","voice_engine":"auto","voice_gender":"female"` |
+| 快速 07 | 在上面的设置中加 `"vc_mode":"fast"` |
+| 旧任务主动切换到 08 | 使用第一行设置并加 `"vc_mode":"quality"`，移除旧的 `vc_style`、`vc_adaptive` |
+
+直接换声省略 `lines`、`speaker`、`speed`。也可直接指定 `"voice_engine":"cosy08"` 并省略 `vc_mode`。旧任务原样续跑保留原选择。翻译或改写台词时照常填写 `lines`，走文字配音。
+
+新机器先运行 `setup.cmd audio` 安装分离和快速模式所需模型，再运行 `setup.cmd cosy08`。将本机已授权的 07 参考录音放在 `voices/zh-female-07.flac`（24 kHz 单声道，1 至 30 秒），用 `mycut.cmd doctor` 检查。模型和录音不随 Git 仓库分发。08 直接在 MyCut 内运行，无需启动 VoiceStudio。缺少文件时会提示检查，保留用户选定的模式。
+
+安装器校验 [CosyVoice 3](https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512) 和 [ONNX 导出](https://huggingface.co/Lourdle/Fun-CosyVoice3-0.5B-2512_ONNX) 的指定版本，在本机生成四步量化模型。`cosy08_filters.npz` 仅含固定滤波器和窗函数，可用 `setup_cosy08.build_filters` 复现。换声按保留的 `audio_span` 分块缓存，长段优先在低音量处分块。任务的 `status.json` 里可查看 `cosy08_timing`，验收记录列出引擎、参考音色和步数。
+
 ### 可选的本地 VoiceStudio
 
-使用 [VoiceStudio 接入指南](VOICESTUDIO.md) 配置 CosyVoice 3 直接换声、多人分声和 OmniVoice GGUF 文字配音。用 `mycut.cmd voicestudio status` 检查本机服务，用 `mycut.cmd voicestudio profiles` 确认音色。只有明确选用时才走这些配音路径。中文同语种女声仍默认自适应 07，英译中男声仍默认本地 MOSS 暮声 04。
+使用 [VoiceStudio 接入指南](VOICESTUDIO.md) 配置 CosyVoice 3 直接换声、多人分声和 OmniVoice GGUF 文字配音。用 `mycut.cmd voicestudio status` 检查本机服务，用 `mycut.cmd voicestudio profiles` 确认音色。只有明确选用时才走这些配音路径。英译中男声仍默认本地 MOSS 暮声 04。
 
 仓库只分发工作流和代码。模型、用户参考录音、任务、缓存和本机配置不随程序分发。使用有权使用的音色，按所选引擎的条款处理生成内容。
 
@@ -99,13 +115,15 @@
 
 YouTube 下载优先选择 M4A 音轨，服务器正常响应时直接获取。已有同一视频的纯画面预缓存 `jobs/_cache/<视频ID>-visual-review/visual.mp4` 且符合下载尺寸时，MyCut 单独下载音轨，校验视频 ID、音画流和时长后合并为 `source.mp4`。缓存时长与音轨不符时重新下载匹配的音画组合。同一任务续跑可复用已准备好的本地原片。
 
-画面已下载而音轨返回 HTTP 403 时，MyCut 用 Node.js 重新解析一次公开链接并重试音轨。`youtube.json` 记录画面复用、音轨格式和成功的 403 重试。若平台仍拒绝访问，可提供本地原片或独立旁白轨。需要同语种中文女声的任务按原规则复核广告、首尾句界和画面删减，然后分离旁白，使用自适应 OpenVoice 07，默认导出 720p。外部下载仅用于可获取的素材，不从外部取得受保护的音乐。
+画面已下载而音轨返回 HTTP 403 时，MyCut 用 Node.js 重新解析一次公开链接并重试音轨。`youtube.json` 记录画面复用、音轨格式和成功的 403 重试。若平台仍拒绝访问，可提供本地原片或独立旁白轨。需要同语种中文女声的任务按原规则复核广告、首尾句界和画面删减，然后分离旁白，默认用 08 换声，快速模式用自适应 07，导出 720p。外部下载仅用于可获取的素材，不从外部取得受保护的音乐。
 
 YouTube 下载及续跑会尝试保存官方原封面 thumbnail.jpg，优先 maxresdefault，缺失时尝试其他尺寸。原文件随新版成片单独交付。
 
+### OpenVoice 快速模式与其他音色
+
 同语言单人换声支持本地 [OpenVoice V2](https://huggingface.co/Miyauel/openvoice-v2-onnx)，运行 setup.cmd audio 安装模型。语义编辑选择 "voice_engine": "openvoice" 并指定原声语言 zh 或 en，不填写 speaker、speed 和台词。任务内 vc-reference.wav 用作音色参考。缺省时用本地合成的中高音女声示例，用户指定其他声线时使用有授权的干声。分离人声后按原片时间轴转换，在章节间共用同一段转换结果。字幕按原片时间使用校订过的 vc.srt，缺失时使用 source.srt。多人、演唱和有噪声的片段需要另行试听。
 
-中文女声默认使用试听 07「明亮鼻腔共鸣」。新任务中文 OpenVoice 在没有指定参考录音和其他风格时自动选用 07，项目内置参考音色位于 voices/zh-female-07.flac，独立于试听目录。07 沿用 49 号合成参考音色、共鸣均衡、并行饱和、轻微叠声和停顿降噪。旧任务有 vc-reference.wav 时继续使用原参考录音。显式设置 "vc_style":"07" 可切换到 07。clear 和 spark 仍可单独选用。
+OpenVoice 中文女声默认使用试听 07「明亮鼻腔共鸣」。新任务中文 OpenVoice 在没有指定参考录音和其他风格时自动选用 07，本机参考音色位于 voices/zh-female-07.flac，独立于试听目录。07 沿用 49 号合成参考音色、共鸣均衡、并行饱和、轻微叠声和停顿降噪。旧任务有 vc-reference.wav 时继续使用原参考录音。显式设置 "vc_style":"07" 可切换到 07。clear 和 spark 仍可单独选用。
 
 新建任务的中文 OpenVoice 07 默认开启自适应音色转换。只在保留的解说时段估计分离原声与初步换声的基频，参考试听目标约 240 Hz，为整条人声选择一次统一移调（最低降 3 个半音，最高升 2 个半音），根据原声及转换后音高调整中高频和并行饱和度。整条使用同一组参数以保留句内语调和各章一致性。可用语音不足时回退到原版固定升调 1.3 个半音。验收记录的 vc_adaptation 包含实测值、调整量和回退状态。音高相近并不保证不同说话者的音色完全相同。
 

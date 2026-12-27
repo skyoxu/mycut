@@ -1,6 +1,6 @@
 # MyCut 的本地 VoiceStudio 选项
 
-原有任务不需要安装 VoiceStudio。新任务只有明确选择下面的引擎才启用。默认中文同语种女声仍使用自适应 OpenVoice 07，英译中男声使用本地 MOSS 暮声 04。
+原有任务不需要安装 VoiceStudio。新任务只有明确选择下面的引擎才启用。[默认中文同语种女声](README.md#中文女声换声)直接使用本地 CosyVoice 3 ONNX INT8 四步（08，07 参考音色），快速模式使用自适应 OpenVoice 07，这两种模式都无需启动 VoiceStudio，英译中男声使用本地 MOSS 暮声 04。
 
 | 需要 | voice_engine | 输入 |
 | --- | --- | --- |

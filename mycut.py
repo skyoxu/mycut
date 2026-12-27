@@ -350,6 +350,9 @@ def main():
         except (ImportError, OSError, ValueError):
             review_ready = False
         print("MOSS Chinese verification (Whisper small)", "available" if review_ready else "missing")
+        import cosy08
+        print("CosyVoice 3 ONNX INT8 08 (4 steps, reference 07)", "available" if cosy08.ready()
+              else "missing (setup.cmd cosy08 + voices/zh-female-07.flac)")
         print("Chinese VITS", "available" if fast_voice_ready() else "fallback to Kokoro")
         print("English ASR base.en","available" if (ROOT/"tools/asr-base.en/model.bin").is_file() else "fallback to small")
         with tempfile.TemporaryDirectory() as cache:

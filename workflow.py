@@ -189,6 +189,8 @@ def prepare(job, request, log):
             info["en_zh_default"]=request["en_zh_default"]
         if request.get("zh_en_default")=="d13":
             info["zh_en_default"]="d13"
+        if request.get("zh_female_vc")=="cosy08":
+            info["zh_female_vc"]="cosy08"
         if request.get("vc_adaptive"):
             info["vc_adaptive"]=True
         log.log(f"实际素材 {width}×{height}" + (" · 低于目标分辨率" if online and height<(request["max_height"] or 1080) else ""))
@@ -280,11 +282,14 @@ def task(a):
     # Use the original identity for existing projects, independent of voice upgrades.
     job = a.job.resolve() if a.job else ROOT/"jobs"/("cut05-"+key(dict(req,en_zh_default="arthur"))[:16])
     # Keep existing job identities and freeze the default when creating a job.
+    req["zh_female_vc"]="cosy08"
     req["vc_adaptive"]=True
     req["zh_en_default"]="d13"
     if job.exists():
         if (job/"request.json").is_file():
             previous=read(job/"request.json")
+            if "zh_female_vc" not in previous:
+                req.pop("zh_female_vc")
             if "vc_adaptive" not in previous:
                 req.pop("vc_adaptive")
             if "zh_en_default" not in previous:
@@ -314,9 +319,9 @@ def editor(job):
               "新任务默认成片为720p，使用任务的输出设置。若用户在剪辑要求中明确指定其他分辨率，在 edit.json 中按 README 设置 output_height。"
               "新任务英译中默认用本地 MOSS-TTS-Nano ONNX 和 04 暮声·惊恐参考音色。核对原语后填写 source_language=en、language=zh、voice_engine=auto，按完整语义段写 lines，省略 speaker、speed、instruct、seed 和 voice_preset。指定 Weiguo 或 Junhao 时用 voice_engine=moss 加对应 speaker。复核专名、重复口播和结尾漏读。旧任务保留原音色。用户明确指定其他音色时按本次要求设置。"
               "新任务中文原声译配英文默认云端 D13 Brian（青年美式男声，惊恐不安）。核对原语后填写 source_language=zh、language=en、voice_engine=auto，按完整语义段写英文 lines，省略 speaker、speed、instruct 和 voice_preset。保留用户指定的其他音色、本地或仅字幕要求。"
-              "同语种中文女声默认使用自适应 07「明亮鼻腔共鸣」，用 openvoice 并省略 speaker。中文女声译配用 auto 和 voice_gender=female，省略 speaker。保留用户明确指定的声音。"
+              "新任务同语种中文女声换声默认用本地 08（CosyVoice 3 ONNX INT8 四步，07 参考音色），填 source_language=zh、language=zh、voice_engine=auto、voice_gender=female，省略 lines、speaker 和 speed。用户要求快速模式或自适应 07 时加 vc_mode=fast，用 OpenVoice V2。中文女声译配用 auto 和 voice_gender=female，省略 speaker。保留用户明确指定的声音。"
               "仅用户指定 VoiceStudio 时，先用 mycut.cmd voicestudio status 和 profiles 核对本机引擎和音色。"
-              "CosyVoice 3 同语种直接换声选 voicestudio_vc，填 vs_profile，或按发言顺序填 vs_speakers。"
+              "用户明确指定 VoiceStudio 的 CosyVoice 3 直接换声时选 voicestudio_vc，填 vs_profile，或按发言顺序填 vs_speakers。"
               "有明显停顿的轮流发言可用配套 CAMPPlus，指定 vs_splitter=campplus，复核分人时间，抢话处手动划段。"
               "OmniVoice GGUF 合成选 voicestudio，填 vs_profile 或 instruct 和 lines。参照 VOICESTUDIO.md，不自动改用云端。"
               "读取 terminology.json 中的匹配词条，核实上下文，按 AGENTS.md 用 new_terms 记录新增译名。"
@@ -365,7 +370,8 @@ def execute(a):
             stamp=edit_stamp(a.job)
             require(stamp["edit.json"]==edit_hash,"稿件发生变化，请重新验证")
             atomic(a.job/"validated.json",stamp)
-        print(f"剪辑稿通过 · {len(chapters)} 章 · {len(plan['removed'])} 处删减 · {opts['language']}")
+        engine=opts.get("voice_engine","original" if opts["language"]=="original" else "kokoro")
+        print(f"剪辑稿通过 · {len(chapters)} 章 · {len(plan['removed'])} 处删减 · {opts['language']} · {engine}")
         return
     if a.cmd=="status":
         data=read(a.job/"status.json")

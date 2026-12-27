@@ -15,6 +15,10 @@ if /i "%~1"=="audio" (
   python setup_audio.py || exit /b 1
 )
 if /i "%~1"=="qwen" python -m pip install qwen-tts soundfile || exit /b 1
+if /i "%~1"=="cosy08" (
+  python -m pip install "onnx==1.22.0" "onnxruntime==1.32.0" || exit /b 1
+  python setup_cosy08.py || exit /b 1
+)
 if /i "%~1"=="moss" (
   python -m pip install onnxruntime || exit /b 1
   python setup_moss.py || exit /b 1

@@ -23,7 +23,7 @@ def render(job, info, edit, log, workers, encoder):
         for t,v in s["lines"] if t!=v])
     require(digest(Path(info["source"])) == info["sha256"], "原片已改变，请重新准备任务")
     original = opts["language"] == "original"
-    vc=opts.get("voice_engine") in ("openvoice",voicestudio.VC)
+    vc=opts.get("voice_engine") in ("openvoice","cosy08",voicestudio.VC)
     subs = job/("vc.srt" if vc and (job/"vc.srt").exists() else "source.srt")
     rows = parse_srt(subs) if (original or vc) and subs.exists() else []
     dims = output_dimensions(info["source"], opts)
@@ -63,13 +63,20 @@ def render(job, info, edit, log, workers, encoder):
             info = dict(info, continuous_music=True, music_tempo=edit.get("music_tempo",1))
         if vc:
             from conversion import convert, vocal_file, mix_voice, reference_file, selected_style
-            if opts["voice_engine"]==voicestudio.VC:
+            if opts["voice_engine"]=="cosy08":
+                import cosy08
+                require(cosy08.ready(),"请运行 setup.cmd cosy08 并检查 voices/zh-female-07.flac")
+                style=None
+                vocal=vocal_file(job,info,log)
+                recording=cosy08.convert_track(job,vocal,chapters,log)
+                log.data["vc_style"]="07"
+            elif opts["voice_engine"]==voicestudio.VC:
                 from studio_conversion import convert_track
                 style=None
                 vocal=vocal_file(job,info,log)
                 recording=convert_track(job,vocal,chapters,opts,log)
             else:
-                style=selected_style(job,edit)
+                style="07" if opts.get("vc_mode")=="fast" else selected_style(job,edit)
                 reference=reference_file(job,style)
                 vocal=vocal_file(job,info,log)
                 recording=convert(job,vocal,reference,log)
@@ -92,7 +99,7 @@ def render(job, info, edit, log, workers, encoder):
         if vc and style:
             from conversion import style_voice
             adaptive=(style=="07" and opts["language"]=="zh" and
-                      edit.get("vc_adaptive",info.get("vc_adaptive",False)))
+                      (opts.get("vc_mode")=="fast" or edit.get("vc_adaptive",info.get("vc_adaptive",False))))
             spans=[s["audio_span"] for c in chapters for s in c["segments"]] if adaptive else None
             recording=style_voice(job,recording,style,log,guide=vocal,adaptive_spans=spans)
             if adaptive:
