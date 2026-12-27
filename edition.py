@@ -135,6 +135,7 @@ def compile_edit(edit, info):
                 and px<=info["video_size"][1]//4, "原字幕覆盖高度须为偶数且不超过画面高度的四分之一")
         opts["replace_caption_px"]=px
     engine=edit.get("voice_engine","auto" if info.get("engine")=="0.5" else "kokoro")
+    require("vs_steps" not in edit or engine==studio.TTS, "vs_steps 仅适用于 OmniVoice GGUF")
     require(engine in (studio.TTS, studio.VC) or not any(k in edit for k in ("vs_profile", "vs_speakers", "vs_splitter")),
             "指定 VoiceStudio 音色时需明确选择 voicestudio 或 voicestudio_vc")
     source_lang=info.get("language") or edit.get("source_language")

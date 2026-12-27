@@ -130,6 +130,26 @@ class StudioTest(unittest.TestCase):
         _, design, _ = compile_edit(dict(edit,instruct="female, high pitch"), self.info)
         self.assertEqual(design["speaker"], "default")
         self.assertNotEqual(narration.profile(design), narration.profile(opts))
+        _, fast, _ = compile_edit(dict(edit,instruct="female, high pitch",vs_steps=8), self.info)
+        self.assertNotEqual(narration.profile(design),narration.profile(fast))
+        vs.Client().speech("你好",fast)
+        self.assertEqual(json.loads(self.calls[-1][1])["num_step"],8)
+        for steps in (0,True,-1,2.5,65):
+            with self.assertRaises(ValueError):
+                compile_edit(dict(edit,instruct="female",vs_steps=steps), self.info)
+
+    def test_cut_at_quiet_gap(self):
+        path = self.root/"long.wav"
+        rate = 16000
+        x = np.ones(rate*40, dtype="float32")*.2
+        x[rate*13:rate*14]=0.
+        sf.write(path,x,rate)
+        with sf.SoundFile(path) as stream:
+            rows = list(vc.blocks(stream, [[0,40000,"p1"]]))
+        self.assertTrue(13000 <= rows[0][1] < 14000)
+        self.assertEqual(sum(b-a for a,b,_ in rows),40000)
+        self.assertTrue(all(1000 <= b-a <= 16000 for a,b,_ in rows))
+        self.assertTrue(all(left[1]==right[0] for left,right in zip(rows,rows[1:])))
 
     def test_register_and_local_only(self):
         client = vs.Client()

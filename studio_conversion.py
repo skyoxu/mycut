@@ -66,12 +66,13 @@ def read_part(src, a, b):
 
 
 def blocks(src, rows):
-    # Let VoiceStudio handle its own internal 30 s limit. Make restart points near quiet gaps.
+    # A cold 9 s CPU conversion can take over six minutes. Bound retries and
+    # leave a second for the final utterance instead of sending a tiny tail.
     for a, b, voice in rows:
-        while b-a > 91000:
-            x = read_part(src, a+86000, a+90000)
+        while b-a > 16000:
+            x = read_part(src, a+11000, a+15000)
             energy = [np.mean(abs(frame)) for frame in np.array_split(x, 200)]
-            cut = a+86010+int(np.argmin(energy))*20
+            cut = a+11010+int(np.argmin(energy))*20
             yield a, cut, voice
             a = cut
         yield a, b, voice

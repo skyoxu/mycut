@@ -39,8 +39,9 @@ def profile_id(value):
 
 def model_key(opts):
     port, _, _, revision = settings()
-    return key("voicestudio-1", port, revision, MODEL, opts["language"], opts["speaker"],
+    base = key("voicestudio-1", port, revision, MODEL, opts["language"], opts["speaker"],
                opts["speed"], opts["seed"], opts["instruct"])
+    return key(base, opts["vs_steps"]) if "vs_steps" in opts else base
 
 
 def multipart(fields, field, wav):
@@ -153,6 +154,8 @@ class Client:
                     language=opts["language"], speed=opts["speed"], seed=opts["seed"])
         if opts["instruct"]:
             args["instruct"] = opts["instruct"]
+        if "vs_steps" in opts:
+            args["num_step"] = opts["vs_steps"]
         return decode(self.call("/v1/audio/speech", args, audio=True), 24000), 24000
 
     def convert(self, data, voice, language):
@@ -198,6 +201,10 @@ def options(edit, opts):
         return
     require(group is None, "自动区分说话人仅用于 VoiceStudio 直接换声")
     require("speed" not in edit, "OmniVoice GGUF 使用自然语速，请省略 speed")
+    if "vs_steps" in edit:
+        steps = edit["vs_steps"]
+        require(type(steps) is int and 1 <= steps <= 64, "OmniVoice GGUF 的 vs_steps 应为 1 至 64 的整数")
+        opts["vs_steps"] = steps
     style, seed = edit.get("instruct", ""), edit.get("seed", 42)
     require(isinstance(style, str) and len(style) <= 512 and type(seed) is int and 0 <= seed < 2**31,
             "检查 VoiceStudio 风格标签和随机种子")
@@ -215,7 +222,7 @@ def check_tts(opts):
     Client().ready(MODEL, [] if opts["speaker"] == "default" else [opts["speaker"]])
 
 
-def serve():
+def serve(gguf_backend=None):
     """Run the optional project-local checkout in the foreground, never alter a global install."""
     home = ROOT / "tools" / "voicestudio"
     python = home / ".venv/Scripts/python.exe"
@@ -229,6 +236,9 @@ def serve():
                PYTHONNOUSERSITE="1", PYTHONUTF8="1", OMP_NUM_THREADS="4")
     env.pop("PYTHONPATH", None)
     env.pop("VIRTUAL_ENV", None)
+    if gguf_backend:
+        env["OMNIVOICE_GGUF_BACKEND"] = gguf_backend
+        env.pop("OMNIVOICE_GGUF_DEVICE", None)
     env["PATH"] = os.pathsep.join([str(python.parent), str(home / ".bootstrap/Scripts"), env["PATH"]])
     if (home / ".pack/bin/checksums.sha256").is_file():
         env["OMNIVOICE_GGUF_BIN_DIR"] = str(home / ".pack/bin")
@@ -238,7 +248,7 @@ def serve():
 
 def command(args):
     if args.action == "serve":
-        return serve()
+        return serve(args.gguf_backend)
     client = Client()
     if args.action == "status":
         health = client.call("/health")
@@ -268,6 +278,8 @@ def command(args):
     if args.action == "sample":
         opts = dict(language=args.lang)
         edit = dict(voice_engine=TTS, vs_profile=args.profile, instruct=args.instruct, seed=args.seed)
+        if args.steps is not None:
+            edit["vs_steps"] = args.steps
         options(edit, opts)
         check_tts(opts)
         x, rate = synthesizer(opts)(args.text)
@@ -289,8 +301,11 @@ def commands(sub):
     parser = sub.add_parser("voicestudio", help="本地 VoiceStudio 服务、音色与试听")
     parser.set_defaults(workflow=command)
     actions = parser.add_subparsers(dest="action", required=True)
-    for name in ("status", "profiles", "serve"):
+    for name in ("status", "profiles"):
         actions.add_parser(name)
+    server = actions.add_parser("serve",help="在当前窗口启动项目内的独立后端")
+    server.add_argument("--gguf-backend",choices=("cpu","vulkan","cuda"),
+                        help="只为这次服务指定 GGUF 计算设备")
     reg = actions.add_parser("register", help="在本地保存授权参考音色")
     reg.add_argument("reference", type=Path)
     reg.add_argument("--name", required=True)
@@ -299,6 +314,7 @@ def commands(sub):
     sample.add_argument("--text", required=True)
     sample.add_argument("--instruct", default="")
     sample.add_argument("--seed", type=int, default=42)
+    sample.add_argument("--steps", type=int, help="GGUF 采样步数 1 至 64，留空沿用引擎设置")
     vc = actions.add_parser("convert", help="直接转换短干声音色")
     vc.add_argument("source", type=Path)
     for cmd in (sample, vc):
