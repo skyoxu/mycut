@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@TITLE@@ · 课程导航</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f4;color:#162d33;font:16px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1650px;margin:auto;padding:clamp(16px,2.6vw,46px)}
+header,.navhead,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:22px}h1,h2,p{margin:0}h1{font-size:clamp(22px,2.1vw,32px);letter-spacing:-.6px}h2{font-size:19px}
+.eyebrow{color:#126e61;font:700 12px/2 system-ui;letter-spacing:2.2px}
+small,.meta,time,.num{color:#55676b;font-size:13px}time,.num{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+a{color:#096357;text-decoration:none}a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,27vw,420px);gap:clamp(16px,2vw,32px);align-items:stretch}
+video{width:100%;display:block;aspect-ratio:@@RATIO@@;max-height:72vh;background:#101d2a;border-radius:10px}
+.row{padding:15px 0 6px;flex-wrap:wrap}.row h2{font-size:18px}nav{position:relative}
+aside{position:absolute;inset:0;display:flex;flex-direction:column;background:#fff;border:1px solid #dce4e0;border-radius:12px;padding:19px 10px 10px}
+.navhead{padding:0 10px 12px}input{margin:0 9px 11px;padding:11px 13px;border:1px solid #c9d5d2;border-radius:7px;font:inherit;font-size:14px;color:inherit;background:#fafbf9}
+input:focus-visible,button:focus-visible{outline:2px solid #188576}
+#items{overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+button{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;text-align:left;width:100%;padding:12px 10px;border:0;border-radius:6px;background:white;font:inherit;font-size:14px;color:inherit;cursor:pointer}
+button:hover{background:#f0f4f1}button.active{background:#def4ec;color:#065345;font-weight:700}
+button.active time,button.active .num{color:#006a58}button.hit{grid-template-columns:1fr auto}#items p{padding:16px;font-size:14px;color:#6d7877}
+footer{border-top:1px solid #dce2df;padding-top:18px;margin-top:26px;flex-wrap:wrap;font-size:13px;color:#5e6f70}
+@media(max-width:920px){.layout{display:block}aside{position:static;max-height:60vh;margin-top:20px}
+header{flex-wrap:wrap}video{max-height:none}.row h2{font-size:16px}header .meta{font-size:12px}.row a{font-size:14px}}
+</style>
+<main>
+<header><div><div class="eyebrow">MYCUT  /  0.4</div><h1>@@TITLE@@</h1></div>
+<div class="meta">@@COUNT@@ 章　/　@@LENGTH@@</div></header>
+<div class="layout">
+<section>
+<video controls playsinline preload="metadata" src="@@VIDEO@@" id="player" aria-label="@@TITLE@@视频"></video>
+<div class="row"><h2 id="now"></h2><a id="single">打开本章视频 ↗</a></div>
+<small id="caption">选择右侧章节或搜索字幕，点击即可跳转。</small>
+</section>
+<nav aria-label="课程章节"><aside>
+<div class="navhead"><h2>课程目录</h2><small id="count" aria-live="polite"></small></div>
+<input type="search" id="query" placeholder="搜索章节或字幕" aria-label="搜索章节和字幕" autocomplete="off">
+<div id="items"></div>
+</aside></nav></div>
+<footer><span>MyCut · 本地视频。</span><a href="章节与剪辑说明.md">查看章节与剪辑说明 ↗</a></footer>
+</main>
+<script>
+const sections=@@LIST@@, cues=@@TEXT@@;
+const byId=x=>document.getElementById(x), movie=byId('player'), list=byId('items'), query=byId('query');
+const pad=n=>String(n).padStart(2,'0'), stamp=t=>pad(Math.floor(t/60000))+':'+pad(Math.floor(t/1000)%60);
+let current=-1;
+function jump(ms){
+  movie.currentTime=ms/1000;
+  movie.play().catch(()=>{});
+}
+function add(t,text,num){
+ const b=document.createElement('button');
+ if(num){const id=document.createElement('span');id.className='num';id.textContent=pad(num);b.append(id);b.dataset.n=num}
+ else b.className='hit';
+ const label=document.createElement('span');label.textContent=text;
+ const time=document.createElement('time');time.textContent=stamp(t);
+ b.append(label,time);b.onclick=()=>jump(t);list.append(b)
+}
+function update(){
+ const t=Math.round(movie.currentTime*1000);
+ let idx=sections.findIndex(c=>c.end_ms>t); if(idx<0)idx=sections.length-1;
+ if(idx!==current){
+   current=idx;const ch=sections[idx];
+   byId('now').textContent=pad(ch.number)+'　'+ch.title;
+   byId('single').href='分章/'+ch.video;
+   for(const b of list.children)b.classList.toggle('active',Number(b.dataset.n)===ch.number);
+ }
+ const line=cues.find(c=>c[0]<=t&&c[1]>t);
+ byId('caption').textContent=line?line[2]:'选择章节或搜索字幕，点击即可跳转。'
+}
+function show(){
+ const key=query.value.trim().toLowerCase();
+ list.replaceChildren();
+ for(const s of sections)if(!key||s.title.toLowerCase().includes(key))add(s.start_ms,s.title,s.number);
+ if(key)for(const [start,end,text] of cues)if(text.toLowerCase().includes(key))add(start,text,0);
+ const n=list.childElementCount;
+ byId('count').textContent=n+(key?' 个结果':' 章');
+ if(!n){const p=document.createElement('p');p.textContent='未找到匹配内容。试试更短的关键词。';list.append(p)}
+ list.scrollTop=0;current=-1;update();
+}
+query.addEventListener('input',show);movie.addEventListener('timeupdate',update);movie.addEventListener('loadedmetadata',update);show();
+</script>
+</html>
