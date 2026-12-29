@@ -14,6 +14,59 @@
 
 同语种中文 08 换声另运行 `.\setup.cmd cosy08`，英译中 MOSS 男声另运行 `.\setup.cmd moss`。使用 07 或暮声音色时，分别将有权使用的参考录音放在 `voices/zh-female-07.flac` 和 `voices/zh-male-musheng04.wav`。参考录音、私有配置、模型、任务、个人词条和缓存均留在本机。跨设备续跑需另行迁移任务和对应素材。
 
+## 生成和迁移私人参考音色
+
+只做日译中、英译中的默认 10 号女声时，可以跳过本节。**要在另一台设备上保留同一副声音，优先复制原参考文件。** 重新合成会受模型版本、断句和语气影响。下表中的时长是原样本实测值，生成新样本时不用强行拉伸到相同时长。
+
+| 用途 | 仓库根目录下的文件 | 原样本格式 |
+|---|---|---|
+| 中文女声 08 高质量换声、自适应 07 快速换声 | `voices/zh-female-07.flac` | 24 kHz 单声道，16 位 FLAC，约 4.8 秒 |
+| MOSS 中文男声 04 暮声·惊恐 | `voices/zh-male-musheng04.wav` | 24 kHz 单声道，16 位 PCM WAV，约 9 秒 |
+
+### 07 女声 · 本地生成
+
+运行 `.\setup.cmd audio` 后，在仓库根目录的 PowerShell 执行下面的示例。07 是试听编号，底声用 `female07.SPEAKER` 指定的 Kokoro 49。下面的台词和语速用于重建接近原版的样本。保留干净人声即可，不要预先叠加配乐、混响或自适应 07 的后处理。
+
+```powershell
+$script = @'
+from pathlib import Path
+import soundfile as sf
+from female07 import SPEAKER
+from local_audio import kokoro
+
+dest = Path('voices/zh-female-07.flac')
+dest.parent.mkdir(parents=True, exist_ok=True)
+if dest.exists():
+    raise SystemExit('参考文件已存在，请先备份并移走旧文件。')
+speak = kokoro('zh', SPEAKER, threads=2, speed=1.0)
+audio, rate = speak('今年的投票结果，最让我意外的是纯爱组。')
+if rate != 24000 or not rate <= len(audio) <= 30 * rate:
+    raise SystemExit('请检查采样率或台词长度，08 需要 1 至 30 秒。')
+sf.write(dest, audio, rate, format='FLAC', subtype='PCM_16')
+print(sf.info(dest))
+'@
+.\.venv\Scripts\python.exe -X utf8 -c $script
+```
+
+### 04 暮声·惊恐 · 从试听生成参考文件
+
+MOSS 读取参考录音来确定音色。只有文字指令时无法还原原来的定制男声。已有授权的 04 试听 WAV 可直接从第 3 步开始。
+
+1. 如需重新生成，使用有权调用原定制音色的百炼账户。运行 `.\Qwen31-Preview.cmd`，先选择「暮声（定制男声） · 云端 3.1 Plus」，再填写北京地域的工作空间和密钥。这个选项仅在本机 `%LOCALAPPDATA%\MyCut\qwen31-fushu-design.json` 中已有匹配的 `model`（`qwen-audio-3.1-tts-plus`）和 `voice_id` 时出现。工具不会自动创建该音色。若没有原音色，可自行录制一段获授权的单人干声，或在 MOSS 中选择 `Weiguo`、`Junhao`，音色会不同。
+2. 试听台词用「末日近了。我听见门外有动静。好像有个又大又滑的东西，正一下下撞着门！」。语气填「先绝望地低声说，突然听到动静，变得紧张，惊恐地颤抖着，语速加快。」。点击「发送并生成」会向百炼发送试音文本、语气和音色参数，可能产生费用。到 `jobs/Qwen31试听/` 复听生成的 WAV，选择吐字完整、无配乐和杂音的一条。
+3. 在仓库根目录运行下面的命令，按提示粘贴选中录音的路径。它会在本机转成单声道 WAV，遇到同名文件时停止。之后 `.\setup.cmd moss` 安装的 MOSS 可直接在本地使用该录音。
+
+```powershell
+$source = (Read-Host '请输入参考录音的完整路径').Trim('"')
+New-Item -ItemType Directory -Force -Path .\voices | Out-Null
+$ffmpeg = .\.venv\Scripts\python.exe -c "from mycut import configure_tools; import shutil; configure_tools(); print(shutil.which('ffmpeg'))"
+& $ffmpeg -n -i $source -vn -ac 1 -ar 24000 -c:a pcm_s16le .\voices\zh-male-musheng04.wav
+```
+
+### 验证与迁移
+
+运行 `.\mycut.cmd doctor` 检查所需模型和参考文件，再用一小段台词试听。跨设备时只需通过私有渠道复制需要的音频到相同相对路径。可在两台机器上分别运行 `Get-FileHash .\voices\zh-*` 比对 SHA-256。使用已有参考录音做本地换声或 MOSS 译配无需迁移百炼凭据。请勿将参考录音、定制音色配置和密钥提交到 Git。
+
 ## 默认混音
 
 新建日译中、英译中任务使用原版 10 女声时默认采用 C 版混音。按自然语速生成旁白，字幕随配音计时。普通 `music` 段在本机合成轻键盘伴奏，按单声道测量的目标响度分别为旁白 −17 LUFS、伴奏 −34 LUFS，输出 AAC 256 kb/s。每章变化和弦起点和音型。保留源配乐时在 edit.json 顶层写 `"anime10_mix":"source"`。指定 `force_music`、`original`、`mute` 和连续原配乐的区间按原要求处理。旧任务保留原方案，可用 `"anime10_mix":"keys"` 显式启用 C 版。
