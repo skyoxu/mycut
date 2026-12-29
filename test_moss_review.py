@@ -24,7 +24,8 @@ class MOSSChecks(unittest.TestCase):
                     en_zh_default="moss_musheng")
         edit = dict(sha256="abc", title="译配", language="zh", removed=[],
                     chapters=[dict(title="一",segments=[dict(span=[0,6000],lines=["这里是南极。"])])])
-        with patch("moss_tts.ready", return_value=True), patch("pathlib.Path.is_file",return_value=True):
+        with patch("moss_tts.ready", return_value=True), patch("moss_tts.REFERENCE") as ref:
+            ref.is_file.return_value = True
             opts = compile_edit(edit,info)[1]
             self.assertTrue(opts["moss_review"])
             self.assertEqual(opts["speaker"], "musheng04")

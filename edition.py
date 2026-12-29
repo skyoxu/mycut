@@ -139,6 +139,23 @@ def compile_edit(edit, info):
     require(engine in (studio.TTS, studio.VC) or not any(k in edit for k in ("vs_profile", "vs_speakers", "vs_splitter")),
             "指定 VoiceStudio 音色时需明确选择 voicestudio 或 voicestudio_vc")
     source_lang=info.get("language") or edit.get("source_language")
+    import female_translation as ft
+    if (source_lang in ("ja","en") and lang=="zh" and engine=="auto"
+            and info.get("zh_female_translation")=="anime10"
+            and not any(k in edit for k in ("voice_gender","speaker","voice_preset","instruct","seed"))):
+        edit = dict(edit, voice_gender="female")
+    translation = (lang=="zh" and edit.get("voice_gender")=="female"
+                   and source_lang in ("ja","en") and bool(info.get("zh_female_translation")))
+    if "translation_voice" in edit:
+        require(translation and engine in ("auto","kokoro") and "speaker" not in edit
+                and edit["translation_voice"] in ft.VOICES,
+                "translation_voice 只用于日英译中女声，可选 anime10、clear、lively 或 steady")
+    if lang=="zh" and edit.get("voice_gender")=="female" and info.get("zh_female_translation"):
+        require(source_lang in ("zh","ja","en"), "请核对原声，中文女声译配只支持日语 ja 或英语 en")
+        if translation:
+            require(opts["burn"], "日英译中女声需烧录中文字幕")
+            require(any(s.get("lines") for c in edit["chapters"] for s in c["segments"]),
+                    "日英译中女声需要中文配音稿 lines")
     # Resolve before selecting TTS. Saved jobs without this default keep their old path.
     if "vc_mode" in edit:
         require(edit["vc_mode"] in ("quality","fast") and engine=="auto" and
@@ -260,6 +277,9 @@ def compile_edit(edit, info):
                     caption, spoken = phrase["text"], phrase["say"]
                     if caption == spoken:
                         spoken = voice(caption)
+                if translation and engine in ("auto","kokoro") and "speaker" not in edit:
+                    # Kokoro can vocalize a leading Chinese book-title mark.
+                    spoken=spoken.replace("《","").replace("》","")
                 require(caption.strip() and spoken.strip(), "字幕或配音为空")
                 lines.append([" ".join(caption.split()), " ".join(spoken.split())])
             bed = s.get("bed", "original" if lang=="original" else edit.get("bed","music"))
@@ -300,9 +320,24 @@ def compile_edit(edit, info):
     if lang!="original" and not vc:
         from narration import fast_voice_ready
         if female_zh and engine in ("auto","kokoro"):
-            import female07
             engine="kokoro"
-            opts.update(speaker=female07.SPEAKER,female_profile=female07.VERSION)
+            if translation:
+                name=edit.get("translation_voice",info["zh_female_translation"])
+                require(name in ft.VOICES,"未知的译配女声")
+                opts.update(voice_engine=engine,speaker=ft.VOICES[name][0],
+                            translation_voice=name,speed=float(edit.get("speed",1.10)))
+                if name=="anime10":
+                    mode=edit.get("anime10_mix",info.get("anime10_mix","source"))
+                    require(mode in ("keys","source"),"anime10_mix 可选 keys 或 source")
+                    if mode=="keys" and not edit.get("continuous_music"):
+                        opts["keyboard_mix"]="C-v1"
+                        for chapter in chapters:
+                            for seg in chapter["segments"]:
+                                if seg["bed"]=="music":
+                                    seg["bed"]="keys"
+            else:
+                import female07
+                opts.update(speaker=female07.SPEAKER,female_profile=female07.VERSION)
         require(engine in ("auto","kokoro","vits","qwen_cpu","qwen_cloud",moss_tts.ENGINE,studio.TTS),
                 "voice_engine 可选 auto、kokoro、vits、qwen_cpu、qwen_cloud、moss、openvoice、cosy08、voicestudio 或 voicestudio_vc")
         compatible=lang=="zh" and all(not re.search("[a-zA-Z]",v) for c in chapters

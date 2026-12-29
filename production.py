@@ -58,6 +58,13 @@ def render(job, info, edit, log, workers, encoder):
         else:
             prepare=music.prepare
         log.data["voice_engine"]=opts.get("voice_engine","original" if original else "kokoro")
+        if opts.get("translation_voice"):
+            from female_translation import VOICES
+            log.data["voice_profile"]=VOICES[opts["translation_voice"]][2]
+            log.log("本地中文女声译配 · "+log.data["voice_profile"])
+        if opts.get("keyboard_mix"):
+            log.data["keyboard_mix"]=opts["keyboard_mix"]
+            log.log("C 版混音 · 本地轻键盘伴奏，旁白按自然时长播放")
         log.data["speaker"]=opts.get("speaker")
         if edit.get("continuous_music"):
             info = dict(info, continuous_music=True, music_tempo=edit.get("music_tempo",1))
@@ -184,11 +191,14 @@ def render(job, info, edit, log, workers, encoder):
                         log.log("Quick Sync 编码失败，整批回退 x264，保持视频参数一致")
                         chosen = "x264"
                         break
+                    if opts.get("keyboard_mix"):
+                        import keyboard_mix
+                        keyboard_mix.master(tmp/"mix.wav",c,edits,i-1)
                     if bed_keys:
                         music.restore(job,tmp/"mix.wav",c,edits,tracks,cursors,reduce_center)
                         list(music.place(c,edits,cursors))
                     ff("-i",tmp/"video.mp4","-i",tmp/"mix.wav","-map","0:v","-map","1:a",
-                       "-c:v","copy","-c:a","aac","-b:a","160k","-metadata","title="+c["title"],
+                       "-c:v","copy","-c:a","aac","-b:a","256k" if opts.get("keyboard_mix") else "160k","-metadata","title="+c["title"],
                        "-metadata:s:a:0","language="+{"zh":"zho","en":"eng"}.get(opts["language"],"und"),
                        "-movflags","+faststart",tmp/"chapter.mp4")
                     files = []

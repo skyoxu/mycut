@@ -1,5 +1,42 @@
 # MyCut 0.5 · Windows 本地剪辑与配音
 
+## 在新设备上恢复默认译配
+
+在 Windows x64 上安装 Python 3.12 x64，确认 `python --version` 后，在仓库根目录用 PowerShell 运行以下命令。首次安装需联网下载依赖、FFmpeg 和模型。多语 Whisper small 用于日语识别和原语抽检，需提前下载到运行 MyCut 的用户账户。
+
+```powershell
+.\setup.cmd audio
+.\.venv\Scripts\python.exe -c "from faster_whisper.utils import download_model; download_model('small')"
+.\mycut.cmd doctor
+```
+
+原版 10 女声和 C 版配乐不需要 VoiceStudio、云端密钥或参考录音。制作中文封面需 Windows 自带的 .NET Framework 64 位 C# 编译器和对应中文字体。使用 `start` 或 `auto` 还需在本机安装并登录 Codex CLI。
+
+同语种中文 08 换声另运行 `.\setup.cmd cosy08`，英译中 MOSS 男声另运行 `.\setup.cmd moss`。使用 07 或暮声音色时，分别将有权使用的参考录音放在 `voices/zh-female-07.flac` 和 `voices/zh-male-musheng04.wav`。参考录音、私有配置、模型、任务、个人词条和缓存均留在本机。跨设备续跑需另行迁移任务和对应素材。
+
+## 默认混音
+
+新建日译中、英译中任务使用原版 10 女声时默认采用 C 版混音。按自然语速生成旁白，字幕随配音计时。普通 `music` 段在本机合成轻键盘伴奏，按单声道测量的目标响度分别为旁白 −17 LUFS、伴奏 −34 LUFS，输出 AAC 256 kb/s。每章变化和弦起点和音型。保留源配乐时在 edit.json 顶层写 `"anime10_mix":"source"`。指定 `force_music`、`original`、`mute` 和连续原配乐的区间按原要求处理。旧任务保留原方案，可用 `"anime10_mix":"keys"` 显式启用 C 版。
+
+### 日语、英语译配中文女声
+
+新任务要求中文女声时，未指定原语会尝试从音轨抽样识别。编辑时仍需复听，日语用 `--lang ja`，英语用 `--lang en`。日语使用多语 Whisper small。英文字幕可能是机器翻译，应结合原声核对。
+
+在 edit.json 中使用 `"language":"zh","voice_gender":"female","voice_engine":"auto"`，按原语填 `source_language` 为 `ja` 或 `en`，在各段 `lines` 填中文。日英译中默认用本地 Kokoro 39 和 Praat 调音的原版 10 元气女主（`anime10`），不加 MIDI 效果。升级环境运行 `setup.cmd audio`。可用 `translation_voice` 选择 `clear`（01 清亮解说）、`lively`（02 轻快俏皮）或 `steady`（03 平稳叙述）。试听编号和 speaker 编号分开管理。旧任务续跑保持原设置。
+
+中文配音和烧录字幕共用译稿与时间轴。源片有硬字幕时按位置选择 `replace_caption_px` 或 `caption_box`，复核两行字幕、画面转场和角色头像。准备本地素材时会匹配同名 JPG、JPEG、PNG 或 WebP。由当前编辑会话逐处翻译图片文字，保留原字效并另存原尺寸 `cover.zh.png`。程序校验原图、文件尺寸及是否直接复制了原图，文字和字效仍需逐一复核。成片 `full.mp4` 与中文图 `full.png` 一起交付。
+
+#### 本地封面排版
+
+用 `mycut.cmd cover "原图.jpg" "任务目录\cover.zh.txt" "任务目录\cover.zh.png"` 生成新文件。这个命令只读取图片和排版稿，不调用外部服务。先在当前会话核对原图，逐处翻译文案并量取范围。排版稿使用 UTF-8，坐标相对原图左上角，单位为像素。
+
+```text
+mask 8 6 240 84 12
+yellow 20 17 216 62 看哭了
+```
+
+`mask` 后面依次写原字区域的左边、顶部、宽、高及圆角半径。文字行依次写样式、左边、顶部、宽、高和译文。先修复原字所在区域，再绘制全部译文。遮罩应尽量贴合原字以保留画面细节。样式有 yellow（金黄渐变）、red（红字黑边）、inverse（红字白边）、white（白字黑边）、notice（提示）、serif 和 serifRed。需要本机 .NET Framework 4.x 及 Noto Sans SC Black、Noto Serif SC Black 字体。对超出这些样式的图片，按原图另做本地排版。复核笔画、边缘、箭头及文字间距后再交付。
+
 ### 中文女声换声
 
 新任务只说“换成中文女声”就默认使用 **08 高质量模式**。本机 CPU 运行 CosyVoice 3 ONNX，Flow 使用 INT8 量化和 4 步推理，沿用 07 参考音色。说“中文女声快速模式”或“自适应 07”可使用原来的 OpenVoice V2。两种模式都先分离旁白，保留原说话节奏，按原声时间轴使用校订过的 `vc.srt` 或 `source.srt`。
@@ -47,7 +84,7 @@
 
 旧任务主动切换 D13 时指定 `"voice_engine":"qwen_cloud"` 并标明中文原声及英文目标语。需要修改语气时同样显式选择 qwen_cloud，用 instruct 覆盖默认表演。要求完全本地时指定 qwen_cpu 或 kokoro。
 
-### 英译中默认配音
+### 指定英译中男声
 
 新任务把英文原声译配成中文男声时，默认使用 **本地 MOSS-TTS-Nano ONNX + 04 暮声·惊恐**。模型在 CPU 上合成，使用 `voices/zh-male-musheng04.wav` 作为参考。音频和译文留在本机。旧任务续跑使用任务创建时保存的默认选项。仅翻译字幕时保留原声。
 

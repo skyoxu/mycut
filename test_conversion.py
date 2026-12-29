@@ -61,8 +61,11 @@ class ConversionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             j=Path(folder)
             self.assertEqual(selected_style(j,vc),"07")
-            self.assertEqual(reference_file(j,"07"),female07.REFERENCE)
-            self.assertTrue(female07.REFERENCE.is_file())
+            with patch.object(female07,"REFERENCE",j/"zh-female-07.flac"):
+                with self.assertRaisesRegex(ValueError,"07"):
+                    reference_file(j,"07")
+                female07.REFERENCE.touch()
+                self.assertEqual(reference_file(j,"07"),female07.REFERENCE)
             self.assertIsNone(selected_style(j,dict(vc,language="en")))
             self.assertIsNone(selected_style(j,dict(language="original")))
             self.assertEqual(selected_style(j,dict(vc,vc_style="spark")),"spark")

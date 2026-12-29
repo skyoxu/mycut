@@ -64,6 +64,10 @@ def profile(opts):
     assets = [(p.relative_to(KOKORO).as_posix(), digest(p))
               for p in sorted(KOKORO.rglob("*")) if p.is_file()]
     require(assets, "请运行 setup.cmd audio 安装 Kokoro")
+    if opts.get("translation_voice"):
+        from female_translation import VERSION, voice_filter
+        return key(VERSION,version("sherpa-onnx"),opts["language"],opts["speaker"],
+                   opts["speed"],voice_filter(opts["translation_voice"]),assets)
     return key("kokoro-trim-1", version("sherpa-onnx"), opts["language"],
                opts["speaker"], opts["speed"], assets)
 
@@ -90,7 +94,8 @@ def persist(p, samples):
 
 
 def init_engine(opts):
-    global synth, voice_preset
+    global synth, voice_preset, translation_voice
+    translation_voice = opts.get("translation_voice")
     voice_preset = opts.get("voice_preset")
     if opts.get("voice_engine")==voicestudio.TTS:
         synth = voicestudio.synthesizer(opts)
@@ -151,13 +156,21 @@ def generate(text, path):
             x*=min(3.,.88/max(.01,float(abs(x).max())))
     active = np.flatnonzero(abs(x) > .002)
     require(sr == 24000 and active.size and np.isfinite(x).all(), "无效配音 " + text[:36])
-    x = x[max(0, active[0]-900):active[-1]+1800]
-    if voice_preset == "mystery":
+    lead = 960 if translation_voice == "anime10" else 900
+    x = x[max(0, active[0]-lead):active[-1]+1800]
+    if translation_voice == "anime10":
+        from female_translation import anime10
+        x = anime10(x, text)
+    if voice_preset == "mystery" or translation_voice:
         import subprocess
+        from female_translation import voice_filter
+        audio_filter=voice_filter(translation_voice) if translation_voice else MYSTERY
         raw = subprocess.check_output(["ffmpeg","-v","error","-f","f32le","-ar","24000",
-            "-ac","1","-i","-","-af",MYSTERY,"-f","f32le","-"],input=x.tobytes())
+            "-ac","1","-i","-","-af",audio_filter,"-f","f32le","-"],input=x.tobytes())
         x = np.frombuffer(raw,dtype="float32")
-        require(x.size and np.isfinite(x).all(),"悬疑旁白处理失败")
+        require(x.size and np.isfinite(x).all(),"旁白音色处理失败")
+        if translation_voice:
+            x=x*min(.92/max(.001,float(abs(x).max())),.11/max(.001,float(np.sqrt(np.mean(x*x)))))
     persist(path, x)
 
 

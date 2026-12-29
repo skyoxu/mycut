@@ -141,7 +141,7 @@ def assemble(tmp, out, info, edit, paths, dims, log):
     save_srt(full.with_suffix(".srt"),rows)
     ff("-f","concat","-safe",0,"-i",tmp/"list.txt","-i",tmp/"joined.wav",
        "-f","ffmetadata","-i",tmp/"meta.txt","-map","0:v","-map","1:a","-map_metadata",2,
-       "-map_chapters",2,"-c:v","copy","-c:a","aac","-b:a","160k","-video_track_timescale",24000,
+       "-map_chapters",2,"-c:v","copy","-c:a","aac","-b:a","256k" if log.data.get("keyboard_mix") else "160k","-video_track_timescale",24000,
        "-metadata:s:a:0","language="+{"zh":"zho","en":"eng"}.get(language,"und"),"-movflags","+faststart",full)
     log.advance("合集封装")
     log.begin("整片验收",3)
@@ -188,9 +188,13 @@ def assemble(tmp, out, info, edit, paths, dims, log):
 
 
 def publish(job, info, edit, paths, dims, log):
+    from female_translation import translated_cover
     brief = (job/"brief.md").read_text(encoding="utf-8-sig") if (job/"brief.md").exists() else ""
     cover=job/"thumbnail.jpg"
     assets=[digest(cover)] if info.get("video_id") and cover.is_file() else []
+    localized=translated_cover(job,info,edit)
+    if localized:
+        assets.append(("cover.zh.png",digest(localized),info["companion_image"]["sha256"]))
     signature = key("delivery1",edit,brief,[digest(p/"complete.json") for p in paths],
                     digest(ROOT/"player.template"),*assets)
     base = job/("交付-"+signature[:12])
@@ -208,8 +212,10 @@ def publish(job, info, edit, paths, dims, log):
         stage.mkdir()
         report, rows = assemble(tmp, stage, info, edit, paths, dims, log)
         guide(stage,report,rows,dims,brief)
-        if assets:
+        if info.get("video_id") and cover.is_file():
             shutil.copyfile(cover,stage/cover.name)
+        if localized:
+            shutil.copyfile(localized,stage/"full.png")
         write(stage/"edit.json",edit)
         seal(stage,[p for p in stage.rglob("*") if p.is_file()])
         os.rename(stage,out)

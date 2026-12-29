@@ -11,7 +11,7 @@ python -m pip install "yt-dlp[default]" "faster-whisper==1.2.1" "av==16.1.0" sta
 python -c "import static_ffmpeg;static_ffmpeg.add_paths();import subprocess;subprocess.run(['ffmpeg','-version'],check=True);subprocess.run(['ffprobe','-version'],check=True)" || exit /b 1
 if /i "%~1"=="audio" (
   rem Retain built-in eSpeak fallback for words outside the English lexicon.
-  python -m pip install "sherpa-onnx==1.13.8" "soundfile==0.14.0" onnxruntime || exit /b 1
+  python -m pip install "sherpa-onnx==1.13.8" "soundfile==0.14.0" "praat-parselmouth==0.4.7" onnxruntime || exit /b 1
   python setup_audio.py || exit /b 1
 )
 if /i "%~1"=="qwen" python -m pip install qwen-tts soundfile || exit /b 1

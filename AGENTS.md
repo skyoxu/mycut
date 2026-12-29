@@ -4,6 +4,18 @@
 
 ## 默认使用 0.5
 
+### 中文女声译配
+
+日语或英语译中使用原版 10 时，新任务默认 C 版轻键盘配乐。旁白段正常写 music，按自然语速制作，字幕跟随配音。用户明确要保留源配乐时在 edit.json 顶层写 "anime10_mix":"source"。无配乐、原声转场按要求分别写 mute、original。旧任务指定改用 C 版时写 "anime10_mix":"keys"。
+
+同名封面只在本机处理。按 README 的本地封面排版说明制作 cover.zh.txt 并运行 mycut.cmd cover。遇到复杂背景要逐处复核修补范围。不得外发原图。书名号保留在字幕，检查配音是否把符号念出。
+
+新任务先听开头和中段，按实际旁白选择日译中或英译中。日语用 --lang ja，英语用 --lang en。不要以音轨标签、片名或外挂英文字幕代替听辨。日语片以原声、画内字幕和多语 Whisper 转写为主，.en.srt 仅供校对。核对专名和词库。保留轮流发言、回应与语气。
+
+译配时 edit.json 写 source_language 为 ja 或 en、language 为 zh、voice_gender 为 female、voice_engine 为 auto，按语义段填中文 lines，省略 speaker。日英译中未指定声音时默认原版 10 元气女主（anime10），不加电子效果。01 清亮解说可用 clear，指定 02 轻快俏皮或 03 平稳叙述时分别用 translation_voice 为 lively 或 steady。中文原声仍按下文 08 换声，英译中男声仍用 MOSS。
+
+按中文配音时间烧录简体中文字幕。抽查单行、双行、换人和静默画面，按实际范围用 replace_caption_px 或 caption_box 遮净原字幕，尽量保留两侧角色和版权标识。检查 source.json 的 companion_image，逐处翻译与本地视频同名图片的主标题、副标题、四角短句、箭头注释等。保留尺寸、构图、文字位置、字重、渐变、描边、阴影和箭头。另存任务目录 cover.zh.png，复核中文、遮字和画面后再 lint。交付目录 full.png 与 full.mp4 同名，原图不改。无同名图时不额外制作。
+
 仅当用户明确选择 VoiceStudio 服务或 OmniVoice GGUF 时使用 [本机接入指南](VOICESTUDIO.md)。先检查 `mycut.cmd voicestudio status` 和 `mycut.cmd voicestudio profiles`。直接换声用 `voicestudio_vc`，指定本地 `vs_profile`，不写 lines。多人可在已核对的段落分别选音色，或分人模型就绪时按首次发言顺序指定 `vs_speakers`。译配和声音设计用 `voicestudio` 和 lines。音色 ID 取自本机列表。检查台词、说话人和时间轴，确认没有把直接换声变成重读。服务、许可或音色缺失时说明缺项，不自行切换到云端。原有默认音色和旧任务保持原选择。
 
 ### 默认按最小范围删减与定格
@@ -26,7 +38,7 @@
 
 红果 App 分享文案通过 PowerShell 参数传给 mycut.ps1。依据用户提出的集数使用 --episodes "1,3-5" 或 --episodes all。只下载时选择 download，要求合并时加 --merge。继续剪辑时使用 run 自动合并并保留分集标记。收到预览或存在缺集时查阅 hongguo-progress.json，说明实际完成范围。用户提供本地 MP4 分集时可用 merge 新目录 文件1 文件2，按集序传入。只使用官网公开可下载的内容。
 
-新任务英译中默认使用本地 MOSS-TTS-Nano ONNX 和 04 暮声·惊恐，参考录音为 voices/zh-male-musheng04.wav。原声英文时用 --lang en，或核对原声后在 edit.json 标记 "source_language":"en"。用 "language":"zh","voice_engine":"auto"，省略 speaker、speed、instruct、seed 和 voice_preset。按完整语义段组织 lines，段内连读，单段不超过 600 字。逐处复听专名、结尾和重复呼喊。指定本地音色时用 "voice_engine":"moss"，speaker 可用 "musheng04"、"Weiguo" 或 "Junhao"。旧任务续跑保持当时的音色。用户明确指定云端暮声或徐大爷时才使用 "voice_engine":"qwen_cloud" 和对应的 "speaker":"musheng04" 或 "speaker":"Arthur"。默认配音全程本地。女声、其他音色和仅翻译字幕按用户当次要求执行。04 是试听编号。
+明确指定英译中男声时填 voice_gender 为 male，默认使用本地 MOSS-TTS-Nano ONNX 和 04 暮声·惊恐，参考录音为 voices/zh-male-musheng04.wav。原声英文时用 --lang en，或核对原声后在 edit.json 标记 "source_language":"en"。用 "language":"zh","voice_engine":"auto"，省略 speaker、speed、instruct、seed 和 voice_preset。按完整语义段组织 lines，段内连读，单段不超过 600 字。逐处复听专名、结尾和重复呼喊。指定本地音色时用 "voice_engine":"moss"，speaker 可用 "musheng04"、"Weiguo" 或 "Junhao"。旧任务续跑保持当时的音色。用户明确指定云端暮声或徐大爷时才使用 "voice_engine":"qwen_cloud" 和对应的 "speaker":"musheng04" 或 "speaker":"Arthur"。默认配音全程本地。女声、其他音色和仅翻译字幕按用户当次要求执行。04 是试听编号。
 
 新任务默认输出 1280×720（720p），保持源画幅，不放大低清视频。下载保留优先 1080p 的设置。分章、合集及额外合并视频均按此成片标准，字幕在画面内显示。用户指定其他档位时按要求选择 output_height。续跑旧任务沿用旧尺寸。
 

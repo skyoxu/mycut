@@ -331,6 +331,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             width-=2*round(width*.202)
         for a,b,text in cues:
             words=text.translate(str.maketrans("\\{}", "＼｛｝")).split()
+            if re.search(r"[\u3400-\u9fff]",text):
+                # Arial's missing-glyph widths underestimate CJK text.
+                caption=" ".join(words)
+                units=sum(1 if unicodedata.east_asian_width(c) in "WF" else .65 for c in caption)
+                size=max(1,int(min(w*.039,height*.72,(width-30)/max(units,1))))
+                data+=f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Main,,0,0,0,,{{\\pos({x+width//2},{top+height//2})\\fnMicrosoft YaHei\\b1\\fs{size}}}{caption}\n"
+                continue
             def measure(t):
                 return font.getlength(t)/100
             full=" ".join(words)

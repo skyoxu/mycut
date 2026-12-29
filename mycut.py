@@ -296,7 +296,7 @@ def main():
     group=prep.add_mutually_exclusive_group()
     group.add_argument("--srt",type=Path)
     group.add_argument("--asr",metavar="MODEL")
-    prep.add_argument("--lang",choices=["zh","en"])
+    prep.add_argument("--lang",choices=["zh","en","ja"])
     prep.add_argument("--max-height",type=int,choices=[144,240,360,480,720,1080,1440,2160])
     for command in ["check","render"]:
         sp=sub.add_parser(command)
@@ -332,6 +332,8 @@ def main():
             print(tool,shutil.which(tool) or "not on PATH")
         for lib in ["yt_dlp","static_ffmpeg","faster_whisper","sherpa_onnx","soundfile","qwen_tts"]:
             print(lib,"installed" if importlib.util.find_spec(lib) else "optional, missing")
+        print("Praat (anime10)", "installed" if importlib.util.find_spec("parselmouth")
+              else "missing (setup.cmd audio)")
         from local_audio import UVR, KOKORO
         from music import MODEL
         for model in [UVR,MODEL,KOKORO/"model.int8.onnx",KOKORO/"voices.bin"]:
